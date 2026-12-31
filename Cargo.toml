@@ -1,0 +1,28 @@
+[package]
+name = "bouture"
+version = "1.0.0"
+description = "Éditeur vidéo natif, léger, pilotable par Claude"
+license = "MIT"
+repository = "https://github.com/kenzoob/bouture"
+edition = "2024"
+
+[dependencies]
+eframe = { version = "0.38.1", default-features = false, features = ["glow", "default_fonts", "clipboard", "x11", "wayland"] }
+egui = "0.38.1"
+glow = "0.17"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+cosmic-text = "0.19"
+cpal = "0.18"
+rfd = "0.18"
+nnnoiseless = { version = "0.5.2", default-features = false }
+
+[profile.release]
+opt-level = 2
+debug = false
+incremental = false
+codegen-units = 16
+strip = true
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
