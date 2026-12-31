@@ -1,6 +1,6 @@
 """Essai de bout en bout : ouvre Bouture, le pilote par son pont MCP, monte, exporte, vérifie les fichiers.
    python tests/essai.py CHEMIN/VERS/bouture"""
-import base64, json, os, subprocess, sys, tempfile, time
+import base64, json, os, subprocess, sys, threading, time
 
 exe = os.path.abspath(sys.argv[1])
 out = os.path.abspath("essai"); os.makedirs(out, exist_ok=True)
@@ -29,6 +29,11 @@ def tool(name, img=None, **a):
         if c["type"] == "image": open(P(img), "wb").write(base64.b64decode(c["data"]))
         else: t += c["text"]
     return t
+def trop_long():
+    print("NON  trop long", flush=True)
+    if sys.platform == "darwin": subprocess.run(["screencapture", "-x", P("mac.png")])
+    os._exit(1)
+g = threading.Timer(480, trop_long); g.daemon = True; g.start()
 bad = []
 def ok(name, cond, info=""):
     print("OK  " if cond else "NON ", name, info, flush=True)

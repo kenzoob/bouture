@@ -771,10 +771,10 @@ impl eframe::App for App {
         } else {
             Panel::top("top").exact_size(40.0).frame(Frame::new().fill(GAP)).show_separator_line(false).show(ui, |ui| self.topbar(ui));
             let hh = ui.available_height();
-            Panel::bottom("tl").resizable(true).default_size((hh * 0.38).max(250.0)).size_range(170.0..=hh - 220.0).frame(gap(Frame::new().fill(PANEL))).show_separator_line(false).show(ui, |ui| { ui.expand_to_include_rect(ui.max_rect()); self.timeline(ui, frame) });
+            Panel::bottom("tl").resizable(true).default_size((hh * 0.38).max(250.0)).size_range(170.0..=hh - 220.0).frame(gap(Frame::new().fill(PANEL))).show_separator_line(false).show(ui, |ui| { let r = ui.max_rect(); ui.expand_to_include_rect(r); self.timeline(&mut ui.new_child(egui::UiBuilder::new().max_rect(r)), frame) });
             let ww = ui.available_width();
-            Panel::left("lib").resizable(true).default_size((ww * 0.29).clamp(330.0, 560.0)).size_range(290.0..=ww * 0.45).frame(gap(pf.inner_margin(Margin::ZERO))).show_separator_line(false).show(ui, |ui| { ui.expand_to_include_rect(ui.max_rect()); self.library(ui, frame) });
-            Panel::right("insp").resizable(true).default_size((ww * 0.24).clamp(290.0, 380.0)).size_range(270.0..=ww * 0.36).frame(gap(pf)).show_separator_line(false).show(ui, |ui| { ui.expand_to_include_rect(ui.max_rect()); self.inspector(ui, frame) });
+            Panel::left("lib").resizable(true).default_size((ww * 0.29).clamp(330.0, 560.0)).size_range(290.0..=ww * 0.45).frame(gap(pf.inner_margin(Margin::ZERO))).show_separator_line(false).show(ui, |ui| { let r = ui.max_rect(); ui.expand_to_include_rect(r); self.library(&mut ui.new_child(egui::UiBuilder::new().max_rect(r)), frame) });
+            Panel::right("insp").resizable(true).default_size((ww * 0.24).clamp(290.0, 380.0)).size_range(270.0..=ww * 0.36).frame(gap(pf)).show_separator_line(false).show(ui, |ui| { let r = ui.max_rect(); ui.expand_to_include_rect(r); self.inspector(&mut ui.new_child(egui::UiBuilder::new().max_rect(r)), frame) });
             CentralPanel::default().frame(gap(Frame::new().fill(PANEL))).show(ui, |ui| self.viewer(ui, frame));
         }
         self.dialogs(&ctx);

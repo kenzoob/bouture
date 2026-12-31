@@ -359,12 +359,13 @@ impl App {
                     if !v.is_empty() && ui.button("Tout sélectionner").clicked() { self.ed.sel = v.iter().map(|c| c.0).collect(); self.insp = Insp::Text; }
                     if !v.is_empty() && ui.button("Exporter").clicked() { self.export_srt(); }
                 });
+                let wide = (ui.available_width() - 165.0).max(80.0);
                 ScrollArea::vertical().auto_shrink(false).show(ui, |ui| for (id, a, b, t) in v {
                     ui.horizontal(|ui| {
                         let on = self.ed.head >= a && self.ed.head < b;
                         if ui.add(Button::new(RichText::new(format!("{:02}:{:04.1}", a as i64 / 60, a % 60.0)).size(11.0).color(if on { ACC } else { DIM })).fill(Color32::TRANSPARENT)).clicked() { self.seek(a + 0.01); self.ed.sel = vec![id]; }
                         let mut s = t.clone();
-                        if ui.add(TextEdit::singleline(&mut s).desired_width(ui.available_width() - 60.0)).changed() { self.ed.begin("sous-titre"); if let Some(c) = self.ed.p.clip_mut(id) { let same = crate::text::plain(&s).split_whitespace().count() == crate::text::plain(&t).split_whitespace().count(); if same && !c.st("words").is_empty() { let w: Vec<(f64, f64, String)> = crate::text::words(c.st("words")).into_iter().zip(crate::text::plain(&s).split_whitespace()).map(|(w, n)| (w.0, w.1, n.to_string())).collect(); c.set_str("words", &edit::fmt_words(&w)); } else { c.set_str("words", ""); } c.set_str("text", &s); } }
+                        if ui.add(TextEdit::singleline(&mut s).desired_width(wide)).changed() { self.ed.begin("sous-titre"); if let Some(c) = self.ed.p.clip_mut(id) { let same = crate::text::plain(&s).split_whitespace().count() == crate::text::plain(&t).split_whitespace().count(); if same && !c.st("words").is_empty() { let w: Vec<(f64, f64, String)> = crate::text::words(c.st("words")).into_iter().zip(crate::text::plain(&s).split_whitespace()).map(|(w, n)| (w.0, w.1, n.to_string())).collect(); c.set_str("words", &edit::fmt_words(&w)); } else { c.set_str("words", ""); } c.set_str("text", &s); } }
                         if ib(ui, ic::SCISSORS, "Couper aussi ce passage de la vidéo", false).clicked() { self.ed.cut_range(a, b, None); }
                         if ib(ui, ic::X, "Supprimer", false).clicked() { self.ed.delete(&[id]); }
                     });

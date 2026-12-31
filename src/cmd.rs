@@ -17,7 +17,7 @@ fx ID nom [amt= spd= size=] | fx ID off | effect nom at= dur=   (calque)
 filter ID nom [amt=] | adjust at= dur= clé=val…
 trans nom ID|all|random [dur=]   entre ID et le suivant | trans off ID|all
 split ID|t=3.2 | cut A B     retire A→B partout et referme | passage ID   retire le sous-titre et sa vidéo | del ID
-move ID at= [track=] | trim ID [start= end=] | dur ID 4 | dup ID
+move ID at= [track=] | trim ID [start= end=] | dur ID 4 | dup ID | piste N verrou=1 masque=1 muet=1
 curve ID montage|hero|bullet|…|off | anim ID in=nom out=nom loop=nom
 canvas 1080x1920 | bg #111|blur|CHEMIN | fps 30 | mark T [nom] | range A B|off
 captions [lang=fr words=5 style=1]   transcrit la voix (attend) | capstyle N
@@ -89,6 +89,9 @@ fn ids(a: &App, s: &str) -> Result<Vec<u32>, String> {
     let all = || a.ed.p.tracks.iter().flat_map(|t| t.clips.iter().map(move |c| (t.kind, c)));
     let v: Vec<u32> = match s { "sel" => a.ed.sel.clone(), "all" => all().map(|x| x.1.id).collect(), "main" => all().filter(|x| x.0 == TrackKind::Main).map(|x| x.1.id).collect(), "text" => all().filter(|x| x.1.kind == Kind::Text).map(|x| x.1.id).collect(), "caps" => all().filter(|x| x.1.st("cap") == "1").map(|x| x.1.id).collect(), _ => s.split(',').map(|x| x.parse::<u32>().map_err(|_| format!("« {s} » n'est pas un id"))).collect::<Result<_, _>>()? };
     for i in &v { if a.ed.p.clip(*i).is_none() { return Err(format!("clip {i} introuvable")); } }
+    let shut = |i: &u32| a.ed.p.tracks.iter().any(|t| t.lock && t.clips.iter().any(|c| c.id == *i));
+    if v.iter().any(shut) && v.iter().all(shut) { return Err("piste verrouillée (piste N verrou=0 pour l'ouvrir)".into()); }
+    let v: Vec<u32> = v.into_iter().filter(|i| !shut(i)).collect();
     if v.is_empty() { Err("aucun clip".into()) } else { Ok(v) }
 }
 /// Nom le plus proche : id exact, puis libellé, puis contenu.
@@ -272,6 +275,13 @@ fn run(a: &mut App, l: &str) -> Result<Out, String> {
             if a.jobs.len() > j { Ok(Out::Wait) } else { ok(a.toast.as_ref().filter(|t| t.1 >= t0).map(|t| t.0.clone()).unwrap_or_default()) }
         }
         "cam" => { let n = num(g.a(0)?)? as u32; let t = g.f("t")?.or(at).unwrap_or(head); if a.cam(n, t) { ok(String::new()) } else { Err(format!("pas de caméra {n} à cet instant (do multicam d'abord)")) } }
+        "piste" => {
+            let i = num(g.a(0)?.trim_start_matches(['T', 't']))? as usize; if i >= a.ed.p.tracks.len() { return Err(format!("piste {i} introuvable")); }
+            let v = [g.f("verrou")?, g.f("masque")?, g.f("muet")?]; if v.iter().all(|x| x.is_none()) { return Err("piste N verrou=1|0 masque=1|0 muet=1|0".into()); }
+            a.ed.begin(""); let t = &mut a.ed.p.tracks[i];
+            if let Some(x) = v[0] { t.lock = x > 0.5; } if let Some(x) = v[1] { t.hide = x > 0.5; } if let Some(x) = v[2] { t.mute = x > 0.5; }
+            ok(String::new())
+        }
         "passage" => { let i = ids(a, g.a(0)?)?; let v: Vec<_> = i.iter().filter_map(|i| a.ed.p.clip(*i)).map(|c| (c.start, c.end())).collect(); for (x, y) in v.into_iter().rev() { a.ed.cut_range(x, y, None); } ok(String::new()) }
         "head" => { let x = num(g.a(0)?)?; a.seek(x); ok(String::new()) }
         "play" => { if !a.player.playing() { a.toggle_play(); } ok(String::new()) }

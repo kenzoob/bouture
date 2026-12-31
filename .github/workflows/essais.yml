@@ -21,6 +21,7 @@ jobs:
           - { os: macos-15, nom: mac }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    env: { PYTHONUNBUFFERED: "1", PYTHONIOENCODING: utf8 }
     steps:
       - uses: actions/checkout@v4
       - name: Outils Linux
