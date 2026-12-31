@@ -327,7 +327,7 @@ impl App {
         let p = ui.add(Button::new("Ajouter un calque de réglage").sense(Sense::click_and_drag()).min_size(vec2(ui.available_width(), 34.0)));
         p.dnd_set_drag_payload(Drag::Adjust);
         if p.clicked() { let h = self.ed.head; self.drop(Drag::Adjust, h, None, true); }
-        if ui.add(Button::new("Ajouter une LUT (.cube, .3dl)").min_size(vec2(ui.available_width(), 34.0))).clicked() && let Some(f) = rfd::FileDialog::new().add_filter("LUT", &["cube", "3dl"]).pick_file() {
+        if ui.add(Button::new("Ajouter une LUT (.cube, .3dl)").min_size(vec2(ui.available_width(), 34.0))).clicked() && let Some(f) = crate::plat::FileDialog::new().add_filter("LUT", &["cube", "3dl"]).pick_file() {
             let h = self.ed.head; let id = self.ed.add_effect(Kind::Adjust, "", h, 3.0); if let Some(c) = self.ed.p.clip_mut(id) { c.set_str("lut", &f.to_string_lossy()); }
         }
         ui.add_space(8.0); ui.label(semi("Mes réglages", 12.5));
@@ -376,7 +376,7 @@ impl App {
             }
             _ => {
                 ui.label(dim("Importe un fichier .srt : chaque ligne devient un sous-titre modifiable."));
-                if itb(ui, ic::DOWNLOAD, "Importer un .srt", true).clicked() && let Some(f) = rfd::FileDialog::new().add_filter("Sous-titres", &["srt", "vtt"]).pick_file() {
+                if itb(ui, ic::DOWNLOAD, "Importer un .srt", true).clicked() && let Some(f) = crate::plat::FileDialog::new().add_filter("Sous-titres", &["srt", "vtt"]).pick_file() {
                     match std::fs::read(&f) { Ok(b) => { let v = edit::parse_srt(&String::from_utf8_lossy(&b)); let st = self.cap_opts.3; let n = self.ed.add_captions(v, st); self.sub.insert("caps", "Liste".into()); self.say(format!("{n} sous-titres importés")); } Err(e) => self.oops(e.to_string()) }
                 }
             }

@@ -164,16 +164,16 @@ pub fn capture_in(cam: Option<&str>, mic: Option<&str>) -> Vec<String> {
     let mut o;
     #[cfg(windows)]
     {
-        o = match cam { Some(d) => s(&["-f", "dshow", "-rtbufsize", "200M", "-i", &format!("video={d}")]), None => s(&["-f", "gdigrab", "-framerate", "30", "-thread_queue_size", "512", "-i", "desktop"]) };
-        if let Some(m) = mic { o.extend(s(&["-f", "dshow", "-thread_queue_size", "512", "-i", &format!("audio={m}")])); }
+        o = match cam { Some(d) => s(&["-f", "dshow", "-rtbufsize", "200M", "-i", &format!("video={d}")]), None => s(&["-f", "gdigrab", "-framerate", "30", "-i", "desktop"]) };
+        if let Some(m) = mic { o.extend(s(&["-f", "dshow", "-rtbufsize", "50M", "-i", &format!("audio={m}")])); }
     }
     #[cfg(target_os = "macos")]
     { o = s(&["-f", "avfoundation", "-framerate", "30", "-capture_cursor", "1", "-i", &format!("{}:{}", cam.unwrap_or("Capture screen 0"), mic.unwrap_or("none"))]); }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         let d = std::env::var("DISPLAY").unwrap_or(":0".into());
-        o = match cam { Some(d) => s(&["-f", "v4l2", "-i", d]), None => s(&["-f", "x11grab", "-framerate", "30", "-thread_queue_size", "512", "-i", &d]) };
-        if let Some(m) = mic { o.extend(s(&["-f", "pulse", "-thread_queue_size", "512", "-i", m])); }
+        o = match cam { Some(d) => s(&["-f", "v4l2", "-i", d]), None => s(&["-f", "x11grab", "-framerate", "30", "-i", &d]) };
+        if let Some(m) = mic { o.extend(s(&["-f", "pulse", "-i", m])); }
     }
     o
 }
@@ -186,4 +186,24 @@ pub fn ui_fonts() -> [Vec<String>; 2] {
         let f = |n: &[&str]| n.iter().flat_map(|n| ["/usr/share/fonts/truetype", "/usr/share/fonts/TTF", "/usr/share/fonts"].map(|d| format!("{d}/{n}"))).collect::<Vec<_>>();
         [f(&["inter/Inter-Regular.ttf", "noto/NotoSans-Regular.ttf", "dejavu/DejaVuSans.ttf", "DejaVuSans.ttf", "liberation/LiberationSans-Regular.ttf"]), f(&["inter/Inter-SemiBold.ttf", "noto/NotoSans-SemiBold.ttf", "noto/NotoSans-Bold.ttf", "dejavu/DejaVuSans-Bold.ttf", "DejaVuSans-Bold.ttf", "liberation/LiberationSans-Bold.ttf"])]
     }
+}
+
+/// Vrai pendant qu'une fenêtre de fichiers du système est ouverte : l'éditeur attend, Claude doit le savoir.
+pub static DIALOG: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Fenêtre de fichiers du système.
+pub struct FileDialog(rfd::FileDialog);
+impl FileDialog {
+    pub fn new() -> Self { Self(rfd::FileDialog::new()) }
+    pub fn add_filter(self, n: &str, e: &[impl ToString]) -> Self { Self(self.0.add_filter(n, e)) }
+    pub fn set_directory(self, d: impl AsRef<std::path::Path>) -> Self { Self(self.0.set_directory(d)) }
+    pub fn set_file_name(self, n: impl Into<String>) -> Self { Self(self.0.set_file_name(n)) }
+    fn run<T>(self, f: impl FnOnce(rfd::FileDialog) -> T) -> T {
+        DIALOG.store(true, std::sync::atomic::Ordering::Relaxed);
+        let r = f(self.0);
+        DIALOG.store(false, std::sync::atomic::Ordering::Relaxed);
+        r
+    }
+    pub fn pick_file(self) -> Option<std::path::PathBuf> { self.run(|d| d.pick_file()) }
+    pub fn pick_files(self) -> Option<Vec<std::path::PathBuf>> { self.run(|d| d.pick_files()) }
+    pub fn save_file(self) -> Option<std::path::PathBuf> { self.run(|d| d.save_file()) }
 }

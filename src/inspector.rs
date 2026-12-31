@@ -200,7 +200,7 @@ impl App {
                 ui.horizontal_wrapped(|ui| {
                     if ui.selectable_label(bg.is_empty(), "Aucun").clicked() { self.puts("canvas_bg", ""); }
                     for (n, v) in [("Flou léger", "blur:1"), ("Flou moyen", "blur:2"), ("Flou fort", "blur:4")] { if ui.selectable_label(bg == v, n).clicked() { self.puts("canvas_bg", v); } }
-                    if ui.selectable_label(!bg.is_empty() && !bg.starts_with('#') && !bg.starts_with("blur"), "Image…").clicked() && let Some(f) = rfd::FileDialog::new().add_filter("Images", crate::media::IMG).pick_file() { self.puts("canvas_bg", &f.to_string_lossy()); }
+                    if ui.selectable_label(!bg.is_empty() && !bg.starts_with('#') && !bg.starts_with("blur"), "Image…").clicked() && let Some(f) = crate::plat::FileDialog::new().add_filter("Images", crate::media::IMG).pick_file() { self.puts("canvas_bg", &f.to_string_lossy()); }
                 });
                 let mut k = col(if bg.starts_with('#') { &bg } else { "#ffffff" });
                 ui.horizontal(|ui| { ui.label("Couleur"); if ui.color_edit_button_srgba(&mut k).changed() { self.puts("canvas_bg", &unhex(k)); } for q in ["#000000", "#ffffff", "#f2c94c", "#eb5757", "#2f80ed", "#27ae60"] { let (r, p) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::click()); ui.painter().rect(r, 3.0, col(q), Stroke::new(1.0, HOVER), StrokeKind::Inside); if p.clicked() { self.puts("canvas_bg", q); } } });
@@ -307,7 +307,7 @@ impl App {
                 if section(ui, "LUT", false, |ui| {
                     let l = c.st("lut").to_string();
                     if !l.is_empty() { ui.label(dim(std::path::Path::new(&l).file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default())); self.sl(ui, c, "lut_amt"); }
-                    if ui.button("Choisir un fichier .cube ou .3dl").clicked() && let Some(f) = rfd::FileDialog::new().add_filter("LUT", &["cube", "3dl"]).pick_file() { self.puts("lut", &f.to_string_lossy()); }
+                    if ui.button("Choisir un fichier .cube ou .3dl").clicked() && let Some(f) = crate::plat::FileDialog::new().add_filter("LUT", &["cube", "3dl"]).pick_file() { self.puts("lut", &f.to_string_lossy()); }
                 }) { self.reset_ids(&["lut", "lut_amt"]); }
             }
             1 => {
@@ -377,7 +377,7 @@ impl App {
             ComboBox::from_id_salt("font").width(ui.available_width() - 12.0).height(360.0).selected_text(&cur).show_ui(ui, |ui| {
                 let id = Id::new("fontq"); let mut q = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_default();
                 ui.add(TextEdit::singleline(&mut q).hint_text("Chercher")); ui.data_mut(|d| d.insert_temp(id, q.clone()));
-                if ui.button("Ajouter une police…").clicked() && let Some(f) = rfd::FileDialog::new().add_filter("Polices", &["ttf", "otf", "ttc"]).pick_file() { if self.tx.add_font(&f.to_string_lossy()) { self.fams = self.tx.families(); self.say("Police ajoutée"); } else { self.oops("Police illisible"); } }
+                if ui.button("Ajouter une police…").clicked() && let Some(f) = crate::plat::FileDialog::new().add_filter("Polices", &["ttf", "otf", "ttc"]).pick_file() { if self.tx.add_font(&f.to_string_lossy()) { self.fams = self.tx.families(); self.say("Police ajoutée"); } else { self.oops("Police illisible"); } }
                 let q = q.to_lowercase();
                 for n in self.fams.clone().iter().filter(|n| n.to_lowercase().contains(&q)) { if ui.selectable_label(*n == cur, n).clicked() { self.puts("font", n); } }
             });

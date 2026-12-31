@@ -80,13 +80,13 @@ impl App {
     pub fn pick_import(&mut self) {
         use crate::media::{AUD, IMG, VID};
         let all: Vec<&str> = VID.iter().chain(IMG).chain(AUD).copied().collect();
-        if let Some(v) = rfd::FileDialog::new().add_filter("Vidéos, images, sons", &all).pick_files() { self.import(v.into_iter().map(|p| p.to_string_lossy().into()).collect(), None); }
+        if let Some(v) = crate::plat::FileDialog::new().add_filter("Vidéos, images, sons", &all).pick_files() { self.import(v.into_iter().map(|p| p.to_string_lossy().into()).collect(), None); }
     }
     pub fn save(&mut self, as_new: bool) -> bool {
         let mut path = self.ed.path.clone();
         if path.is_empty() || as_new {
             let d = ops::dir("Projets");
-            let Some(p) = rfd::FileDialog::new().set_directory(d).set_file_name(format!("{}.bouture", self.ed.p.name)).add_filter("Projet Bouture", &["bouture"]).save_file() else { return false };
+            let Some(p) = crate::plat::FileDialog::new().set_directory(d).set_file_name(format!("{}.bouture", self.ed.p.name)).add_filter("Projet Bouture", &["bouture"]).save_file() else { return false };
             path = p.to_string_lossy().into();
         }
         self.save_to(&path)
@@ -240,7 +240,7 @@ impl App {
         }
     }
     pub fn pick_open(&mut self) {
-        if let Some(p) = rfd::FileDialog::new().set_directory(ops::dir("Projets")).add_filter("Projet Bouture", &["bouture", "montaj"]).pick_file() && let Err(e) = self.open(&p.to_string_lossy()) { self.oops(e); }
+        if let Some(p) = crate::plat::FileDialog::new().set_directory(ops::dir("Projets")).add_filter("Projet Bouture", &["bouture", "montaj"]).pick_file() && let Err(e) = self.open(&p.to_string_lossy()) { self.oops(e); }
     }
     fn zoom_by(&mut self, k: f64) { self.tl.zoom_req *= k; }
     pub fn analyse(&mut self, what: &str) -> bool {
@@ -463,6 +463,7 @@ impl App {
                 _ => i += 1,
             }
         }
+        if self.cap.as_mut().is_some_and(|c| c.dead()) { self.act("stop_rec"); }
         if !self.jobs.is_empty() || self.importing > 0 || self.rec.is_some() || self.cap.is_some() { ctx.request_repaint_after(Duration::from_millis(120)); }
         if self.bank.busy() { ctx.request_repaint_after(Duration::from_millis(800)); }
         self.lighten();

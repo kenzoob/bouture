@@ -437,15 +437,23 @@ impl Capture {
         c.args(["-hide_banner", "-loglevel", "error", "-y"]);
         c.args(crate::plat::capture_in(cam, mic));
         if mic.is_some() { c.args(["-c:a", "aac", "-b:a", "160k"]); }
-        c.args(["-vf", "crop=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "20", "-g", "30", &path]).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null());
+        c.args(["-vf", "crop=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "20", "-g", "30", &path]).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped());
         Ok(Capture { ch: c.spawn().map_err(|e| e.to_string())?, path, t0: std::time::Instant::now(), at })
     }
+    /// ffmpeg s'est arrêté tout seul : la source est refusée ou débranchée.
+    pub fn dead(&mut self) -> bool { matches!(self.ch.try_wait(), Ok(Some(_))) }
     pub fn finish(mut self) -> Result<(String, f64), String> {
         if let Some(mut i) = self.ch.stdin.take() { let _ = i.write_all(b"q"); }
+        let mut e = String::new();
+        if let Some(mut x) = self.ch.stderr.take() { let _ = std::io::Read::read_to_string(&mut x, &mut e); }
         let _ = self.ch.wait();
-        if std::fs::metadata(&self.path).is_ok_and(|m| m.len() > 1000) { Ok((self.path, self.at)) } else { Err("enregistrement vide : périphérique occupé ou refusé".into()) }
+        if std::fs::metadata(&self.path).is_ok_and(|m| m.len() > 1000) { return Ok((self.path.clone(), self.at)); }
+        let _ = std::fs::remove_file(&self.path);
+        let e: String = e.lines().next().unwrap_or("").chars().take(120).collect();
+        Err(format!("Enregistrement impossible, source occupée ou refusée. {e}"))
     }
 }
+impl Drop for Capture { fn drop(&mut self) { if let Some(mut i) = self.ch.stdin.take() { let _ = i.write_all(b"q"); } } }
 /// Exporte le son seul, ou le son d'un clip.
 pub fn audio_file(p: &Project, a: f64, b: f64, out: String, codec: &str, kbps: u32) -> Job {
     let (inp, f) = audio::graph(p, a, b, 0);

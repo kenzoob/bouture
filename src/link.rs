@@ -96,6 +96,7 @@ fn serve(s: TcpStream, n: u64, token: &str, tx: Sender<Request>, cl: &Clients, c
         if !ok { if v["token"] != token { return Ok(()); } ok = true; }
         if let Some(h) = v["hello"].as_str() { let mut c = cl.lock().unwrap(); c.retain(|c| c.0 != n); c.push((n, h.into())); ctx.request_repaint(); continue; }
         let r = Request { tool: v["tool"].as_str().unwrap_or("").into(), args: v["args"].clone(), reply: Reply(otx.clone(), v["id"].clone()), since: Instant::now(), step: 0 };
+        if crate::plat::DIALOG.load(std::sync::atomic::Ordering::Relaxed) { r.reply.send("une fenêtre de fichiers est ouverte à l'écran : l'utilisateur doit la fermer d'abord".into()); continue; }
         if tx.send(r).is_err() { break; }
         ctx.request_repaint();
     }

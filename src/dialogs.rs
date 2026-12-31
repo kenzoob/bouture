@@ -92,7 +92,7 @@ impl App {
                 ui.label("Sous-titres"); ui.checkbox(&mut s.srt, "Fichier .srt à côté de la vidéo"); ui.end_row();
             }
             if self.ed.p.range.is_some() { ui.label("Partie"); let mut z = s.range.is_some(); if ui.checkbox(&mut z, "Seulement la zone I → O").changed() { s.range = if z { self.ed.p.range } else { None }; } ui.end_row(); }
-            ui.label("Emplacement"); ui.horizontal(|ui| { let t = if s.path.is_empty() { "Vidéos / Bouture / Exports".to_string() } else { s.path.clone() }; ui.label(elided(&t, 38)); if ui.button("Changer…").clicked() && let Some(p) = rfd::FileDialog::new().set_file_name(format!("{}.{}", self.ed.p.name, s.ext)).save_file() { s.path = p.to_string_lossy().into(); } }); ui.end_row();
+            ui.label("Emplacement"); ui.horizontal(|ui| { let t = if s.path.is_empty() { "Vidéos / Bouture / Exports".to_string() } else { s.path.clone() }; ui.label(elided(&t, 38)); if ui.button("Changer…").clicked() && let Some(p) = crate::plat::FileDialog::new().set_file_name(format!("{}.{}", self.ed.p.name, s.ext)).save_file() { s.path = p.to_string_lossy().into(); } }); ui.end_row();
         });
         ui.add_space(6.0);
         if !snd { let (w, h) = self.set.size(&self.ed.p); ui.label(dim(format!("{w} × {h} · {} · environ {:.0} Mo", tc(dur, self.ed.p.fps), self.set.estimate_mb(&self.ed.p, dur)))); }
@@ -108,7 +108,7 @@ impl App {
     pub fn export_srt(&mut self) {
         let c = self.ed.captions();
         if c.is_empty() { self.say("Pas de sous-titres dans ce projet"); return; }
-        if let Some(p) = rfd::FileDialog::new().set_file_name(format!("{}.srt", self.ed.p.name)).add_filter("SRT", &["srt"]).add_filter("Texte", &["txt"]).save_file() {
+        if let Some(p) = crate::plat::FileDialog::new().set_file_name(format!("{}.srt", self.ed.p.name)).add_filter("SRT", &["srt"]).add_filter("Texte", &["txt"]).save_file() {
             let s = if p.extension().is_some_and(|e| e == "txt") { c.iter().map(|x| crate::text::plain(&x.3)).collect::<Vec<_>>().join("\n") } else { crate::edit::write_srt(&c) };
             match std::fs::write(&p, s) { Ok(()) => self.say("Sous-titres enregistrés"), Err(e) => self.oops(e.to_string()) }
         }
