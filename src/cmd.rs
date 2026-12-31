@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 
 const HELP: &str = r#"Temps en s. id = numéro de clip, "sel", "all", "main", "text", "caps" ou liste 4,5,8. Options clé=valeur.
 media CHEMIN…            importe (guillemets si espaces) → m1…
-add m1 [at=] [in= out=] [over]   sans at : à la suite ; over = piste du dessus
-text "…" [at= dur= style= in= out= loop= x= y= size= color=#hex font=]
+add m2|nom.mp4 [at=] [in= out=] [over]   sans at : à la suite ; over = piste du dessus
+text "…" [at= dur= style= in= out= loop= x= y= size=7 (1 à 40) color=#hex font=]
 template N "texte" [at=] | sticker 😀|bj (drapeau) [at= size=] | sfx Whoosh [at=]
 set ID clé=val…          réglages et textes (aide reglages) ; vitesse : speed=2
 key ID clé t=v[:ease] t=v…   images clés, t depuis le début du clip ; key ID clé + t=v ajoute ; key ID clé off
@@ -162,7 +162,8 @@ fn run(a: &mut App, l: &str) -> Result<Out, String> {
         "media" => { let mut s = vec![]; for p in &t[1..] { let m = a.probe_now(p)?; s.push(format!("m{} {} {}s {}x{}", m.id, m.name, n(m.dur), m.w, m.h)); } ok(s.join("\n")) }
         "add" => {
             let over = g.v.iter().any(|x| x == "over");
-            let m: u32 = g.a(0)?.trim_start_matches('m').parse().map_err(|_| "média m1, m2… attendu")?;
+            let q = g.a(0)?;
+            let m: u32 = match q.trim_start_matches('m').parse() { Ok(m) => m, Err(_) => a.ed.p.media.iter().rev().find(|m| m.name.eq_ignore_ascii_case(q)).map(|m| m.id).ok_or(format!("média « {q} » inconnu : m2, m3… ou le nom du fichier"))? };
             let md = a.ed.p.media(m).cloned().ok_or(format!("média m{m} inconnu"))?;
             let part = match (g.f("in")?, g.f("out")?) { (None, None) => None, (i, o) => { let (i, o) = (i.unwrap_or(0.0).max(0.0), o.unwrap_or(md.dur)); let o = if md.kind == Kind::Image { o } else { o.min(md.dur) }; if o <= i { return Err("out doit être après in".into()); } Some((i, o)) } };
             let end = a.ed.p.tracks[a.ed.main()].clips.last().map_or(0.0, |c| c.end());
@@ -361,11 +362,12 @@ pub fn handle(a: &mut App, mut rq: Request) {
             while b.i < b.lines.len() {
                 let l = b.lines[b.i].clone(); b.i += 1;
                 a.link.note(l.clone());
+                if l.starts_with("export") && b.out.iter().any(|o| o.starts_with("✗ ligne")) { b.out.push("✗ export pas lancé : une ligne a échoué avant".into()); continue; }
                 // une étape d'annulation par lot, quelle que soit la commande
                 match run(a, &l) {
                     Ok(Out::Ok(s)) => { if !s.is_empty() { b.out.push(s); } }
                     Ok(Out::Wait) => { b.wait = true; a.batch = Some(b); a.link.back(rq); a.ctx.request_repaint(); return; }
-                    Ok(Out::Hold) => { fin(a, &b); a.waiters.push((a.queue.len() + a.export.is_some() as usize, rq.reply)); return; }
+                    Ok(Out::Hold) => { let s = fin(a, &b); a.waiters.push((a.queue.len() + a.export.is_some() as usize, rq.reply, if s == "ok" { String::new() } else { s + "\n" })); return; }
                     Err(e) => b.out.push(format!("✗ ligne {} « {} » : {e}", b.i, l.chars().take(50).collect::<String>())),
                 }
             }

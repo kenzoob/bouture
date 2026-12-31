@@ -360,6 +360,7 @@ impl App {
         // libellé
         if q.width() > 22.0 {
             let mut s = self.ed.p.clip_label(c);
+            if let Some(k) = crate::drapeaux::code(&s) { s = format!("Drapeau {}", k.to_uppercase()); }
             if c.freeze { s = format!("Arrêt sur image · {s}"); }
             if !c.curve.is_empty() { s = format!("Courbe {:.1}x · {s}", c.avg_speed()); } else if (c.speed - 1.0).abs() > 0.005 { s = format!("{:.2}x · {s}", c.speed); }
             if c.reverse { s = format!("Inversé · {s}"); }

@@ -56,5 +56,14 @@ for f, opt, codec in [("h264.mp4", f"res={R} codec=h264", "h264"), ("prores.mov"
     print(f"{time.time() - t0:.0f} s", end=" "); ok("export " + f, codec in cs and abs(d - 7.5) < 1.2, f"{d:.2f} s {cs} {r[-160:]!r}")
 r = tool("faire", c=f"save {P('p.bouture')}\nnew force\nopen {P('p.bouture')}"); e = tool("etat"); ok("transition", "Cube" in e); ok("enregistrer puis rouvrir", "Bonjour été" in e, r[-120:])
 print("\n".join(l for l in e.splitlines()[:8]))
+# chaque image a son gris : on vérifie que l'image montrée est la bonne, y compris la dernière quand le son dure plus longtemps
+ff("-f", "lavfi", "-i", "color=gray:s=320x180:r=30:d=2,format=yuv420p,geq=lum='30+N*3':cb=128:cr=128", "-f", "lavfi", "-i", "sine=440:d=4", "-c:v", "libx264", "-crf", "8", "-c:a", "aac", P("gris.mp4"))
+tool("faire", c=f"new force\nmedia {P('gris.mp4')}\nadd m2"); vu = []
+for k, t in [(0, 0.01), (7, 7.5 / 30), (44, 44.5 / 30), (59, 59.5 / 30), (59, 3.9)]:
+    tool("voir", "gris.jpg", t=t, l=320)
+    g = subprocess.run(["ffmpeg", "-v", "error", "-i", P("gris.jpg"), "-vf", "format=rgb24,scale=1:1:flags=area", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, **hide).stdout[0]
+    vu.append((k, round((g / 1.1644 + 16 - 30) / 3, 1)))
+ok("image exacte", all(abs(a - b) < 0.8 for a, b in vu), str(vu))
+r = tool("faire", c=f"add gris.mp4\nadd absent.mp4\nexport path={P('rien.mp4')} wait"); ok("ligne fausse signalée, export retenu", "absent.mp4" in r and "pas lancé" in r and not os.path.exists(P("rien.mp4")), r)
 print("NON : " + ", ".join(bad) if bad else "tout est bon"); p.kill()
 sys.exit(bool(bad))

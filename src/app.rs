@@ -34,7 +34,7 @@ pub fn prefs_path() -> std::path::PathBuf { home().join("reglages.json") }
 pub struct App {
     pub ed: Ed, pub gpu: Gpu, pub bank: Bank, pub tx: text::Engine, pub player: Player, pub prefs: Prefs,
     pub jobs: Vec<Job>, pub light: std::collections::HashMap<String, String>, pub rescue: bool, pub lost: bool, pub import: std::sync::mpsc::Receiver<(Result<Media, String>, Option<(f64, bool)>)>, pub import_tx: std::sync::mpsc::Sender<(Result<Media, String>, Option<(f64, bool)>)>, pub importing: usize,
-    pub export: Option<Export>, pub queue: VecDeque<(Project, Settings)>, pub set: Settings, pub exported: Option<String>, pub waiters: Vec<(usize, link::Reply)>,
+    pub export: Option<Export>, pub queue: VecDeque<(Project, Settings)>, pub set: Settings, pub exported: Option<String>, pub waiters: Vec<(usize, link::Reply, String)>,
     pub looks: HashMap<String, Look>, sizes: HashMap<(i32, i32), (Rt, TextureId)>, pub view: Option<(TextureId, i32, i32)>, view_key: u64,
     pub demo: Option<[Rt; 2]>, pub cam_wait: bool, titled: String, pub compiled: u32, pub strips: HashMap<u32, (TextureHandle, u32, f32)>,
     pub tab: Tab, pub insp: Insp, pub sub: HashMap<&'static str, String>, pub find: String, pub dlg: Dlg, pub anim_side: u8, pub color_tab: u8, pub hsl: usize, pub curve_ch: usize,
@@ -492,7 +492,7 @@ impl App {
         self.autosave();
     }
     fn end_export(&mut self, r: Result<String, String>) {
-        for (left, w) in std::mem::take(&mut self.waiters) { if left > 1 { self.waiters.push((left - 1, w)); continue; } w.send(match &r { Ok(p) => format!("export terminé : {p}"), Err(e) => format!("export échoué : {e}") }); }
+        for (left, w, s) in std::mem::take(&mut self.waiters) { if left > 1 { self.waiters.push((left - 1, w, s)); continue; } w.send(match &r { Ok(p) => format!("{s}export terminé : {p}"), Err(e) => format!("{s}export échoué : {e}") }); }
         match r { Ok(p) => { self.say("Export terminé"); self.exported = Some(p); } Err(e) => { self.oops(format!("Export : {e}")); } }
     }
     /// Rend l'aperçu si quelque chose a changé.

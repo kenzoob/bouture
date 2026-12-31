@@ -69,6 +69,8 @@ struct Dec {
     cur: Option<(i64, Arc<Frame>)>,
     pend: Option<(i64, Vec<u8>)>,
     eof: bool,
+    /// secondes de recul prises faute d'image à cet endroit
+    back: f64,
     nap: bool,
     born: Instant,
     used: Instant,
@@ -79,7 +81,7 @@ impl Drop for Dec {
         if let Ok(mut c) = self.child.lock() && let Some(c) = c.as_mut() { let _ = c.kill(); }
     }
 }
-fn spawn_dec(path: String, t0: f64, rate: f64, rev: bool, w: u32, h: u32, src_h: u32) -> Dec {
+fn spawn_dec(path: String, t0: f64, rate: f64, rev: bool, w: u32, h: u32, src_h: u32, lead: f64) -> Dec {
     let (tx, rx) = sync_channel(3);
     let child = Arc::new(Mutex::new(None));
     let stop = Arc::new(AtomicBool::new(false));
@@ -117,9 +119,9 @@ fn spawn_dec(path: String, t0: f64, rate: f64, rev: bool, w: u32, h: u32, src_h:
                 n = ((t0 - a) * rate).round() as i64;
                 end = a;
             }
-        } else { run(t0, None, 0, &tx); }
+        } else { run(t0 - lead, None, 0, &tx); }
     });
-    Dec { rx, child, stop, t0, rate, rev, w, h, path, cur: None, pend: None, eof: false, nap: false, born: Instant::now(), used: Instant::now() }
+    Dec { rx, child, stop, t0, rate, rev, w, h, path, cur: None, pend: None, eof: false, nap: false, back: 0.0, born: Instant::now(), used: Instant::now() }
 }
 
 pub struct Thumbs { pub w: u32, pub h: u32, pub n: u32, pub px: Vec<u8> }
@@ -254,12 +256,15 @@ impl Bank {
             let at = d.cur.as_ref().map_or(0, |c| c.0);
             // laisser arriver la première image même si la tête a déjà bougé
             let fresh = !wait && d.cur.is_none() && d.born.elapsed() < Duration::from_millis(1200);
-            d.w == w && d.h == h && d.rev == c.reverse && d.path == *path && (d.rate - rate).abs() < 0.01 && (!d.nap || n == at) && (fresh || (n >= at && n < at + (d.rate * 2.0) as i64 + 8))
+            d.w == w && d.h == h && d.rev == c.reverse && d.path == *path && (d.rate - rate).abs() < 0.01 && (!d.nap || n == at) && (fresh || (n >= at && (n < at + (d.rate * (2.0 + d.back)) as i64 + 8 || (d.eof && d.cur.as_ref().is_some_and(|c| c.0 >= 0)))))
         });
+        let src_h = if *path == m.path { m.h.min(m.w) } else { 540 };
+        // un quart d'image d'avance : sinon l'arrondi peut sauter l'image visée
+        let lead = 0.25 / m.fps.max(1.0);
         if !ok {
             let old = self.dec.remove(&c.id).and_then(|mut d| d.cur.take());
             let t0 = if c.reverse { (st + 1.0 / rate).min(m.dur) } else { ((st * rate + 0.01).floor() / rate).max(0.0) };
-            let mut d = spawn_dec(path.clone(), t0, rate, c.reverse, w, h, if *path == m.path { m.h.min(m.w) } else { 540 });
+            let mut d = spawn_dec(path.clone(), t0, rate, c.reverse, w, h, src_h, lead);
             // garde l'ancienne image à l'écran en attendant (indice -1 : périmée)
             if let Some((_, f)) = old { d.pend = None; d.cur = Some((-1, f)); }
             self.dec.insert(c.id, d);
@@ -276,6 +281,17 @@ impl Bank {
             if i > n && have >= 0 { d.pend = Some((i, px)); break; }
             d.cur = Some((i, Arc::new(Frame { w: d.w, h: d.h, px, key: serial() })));
             if i >= n { break; }
+        }
+        // rien à cet endroit (le son dépasse l'image) : repartir plus tôt pour garder la dernière image
+        if d.eof && !d.rev && d.t0 > 0.0 && d.cur.as_ref().is_none_or(|c| c.0 < 0) {
+            let back = (d.back * 4.0).max(1.0);
+            let mut e = spawn_dec(path.clone(), ((d.t0 - back) * rate).floor().max(0.0) / rate, rate, false, w, h, src_h, lead);
+            e.back = d.back + back;
+            e.cur = d.cur.take();
+            self.dec.insert(c.id, e);
+            if wait { return self.frame(c, m, t, mw, mh, true); }
+            self.waiting = true;
+            return self.dec[&c.id].cur.as_ref().map(|c| c.1.clone());
         }
         if !d.eof && d.cur.as_ref().is_none_or(|c| c.0 < n) { self.waiting = true; }
         d.cur.as_ref().map(|c| c.1.clone())
