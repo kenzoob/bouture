@@ -34,7 +34,7 @@ pub fn prefs_path() -> std::path::PathBuf { home().join("reglages.json") }
 pub struct App {
     pub ed: Ed, pub gpu: Gpu, pub bank: Bank, pub tx: text::Engine, pub player: Player, pub prefs: Prefs,
     pub jobs: Vec<Job>, pub light: std::collections::HashMap<String, String>, pub rescue: bool, pub lost: bool, pub import: std::sync::mpsc::Receiver<(Result<Media, String>, Option<(f64, bool)>)>, pub import_tx: std::sync::mpsc::Sender<(Result<Media, String>, Option<(f64, bool)>)>, pub importing: usize,
-    pub export: Option<Export>, pub queue: VecDeque<(Project, Settings)>, pub set: Settings, pub exported: Option<String>, pub waiters: Vec<(String, link::Reply)>,
+    pub export: Option<Export>, pub queue: VecDeque<(Project, Settings)>, pub set: Settings, pub exported: Option<String>, pub waiters: Vec<(usize, link::Reply)>,
     pub looks: HashMap<String, Look>, sizes: HashMap<(i32, i32), (Rt, TextureId)>, pub view: Option<(TextureId, i32, i32)>, view_key: u64,
     pub demo: Option<[Rt; 2]>, pub cam_wait: bool, titled: String, pub compiled: u32, pub strips: HashMap<u32, (TextureHandle, u32, f32)>,
     pub tab: Tab, pub insp: Insp, pub sub: HashMap<&'static str, String>, pub find: String, pub dlg: Dlg, pub anim_side: u8, pub color_tab: u8, pub hsl: usize, pub curve_ch: usize,
@@ -229,7 +229,7 @@ impl App {
             "detourer" | "visage" | "recadrer" => self.portrait(a),
             "auto_color" => self.auto_color(false), "match_color" => self.auto_color(true),
             "sync" => { self.cam_wait = false; self.sync(); } "multicam" => self.multicam(),
-            "track" => { let v = self.ed.target(); let vid = v.iter().find(|i| self.ed.p.clip(**i).is_some_and(|c| c.kind != Kind::Video)).copied(); match vid { Some(t) => { let under = self.ed.at_head().into_iter().find(|i| self.ed.p.clip(*i).is_some_and(|c| c.kind == Kind::Video)); match under { Some(s) => { self.track_pick = Some((s, t)); self.say("Clique dans le lecteur sur le détail à suivre"); } None => self.say("Il faut une vidéo sous la tête de lecture") } } None => self.say("Sélectionne d'abord le texte, l'autocollant ou l'image qui doit suivre") } }
+            "track" => { let v = self.ed.target(); let vid = v.iter().find(|i| self.ed.p.clip(**i).is_some_and(|c| c.kind != Kind::Video)).copied(); match vid { Some(t) => { let under = self.ed.video_under(); match under { Some(s) => { self.track_pick = Some((s, t)); self.say("Clique dans le lecteur sur le détail à suivre"); } None => self.say("Il faut une vidéo sous la tête de lecture") } } None => self.say("Sélectionne d'abord le texte, l'autocollant ou l'image qui doit suivre") } }
             "save_preset" => { if let Some(c) = self.ed.target().first().and_then(|i| self.ed.p.clip(*i)).cloned() { let n = format!("Réglage {}", self.prefs.presets.len() + 1); self.prefs.presets.push((n, c)); self.save_prefs(); self.say("Réglage gardé dans Ajustement > Mes réglages"); } }
             "stop_rec" => self.stop_rec(),
             "quit" => {}
@@ -491,7 +491,7 @@ impl App {
         self.autosave();
     }
     fn end_export(&mut self, r: Result<String, String>) {
-        for (id, w) in std::mem::take(&mut self.waiters) { let _ = id; w.send(match &r { Ok(p) => format!("export terminé : {p}"), Err(e) => format!("export échoué : {e}") }); }
+        for (left, w) in std::mem::take(&mut self.waiters) { if left > 1 { self.waiters.push((left - 1, w)); continue; } w.send(match &r { Ok(p) => format!("export terminé : {p}"), Err(e) => format!("export échoué : {e}") }); }
         match r { Ok(p) => { self.say("Export terminé"); self.exported = Some(p); } Err(e) => { self.oops(format!("Export : {e}")); } }
     }
     /// Rend l'aperçu si quelque chose a changé.
@@ -773,8 +773,9 @@ impl eframe::App for App {
             let hh = ui.available_height();
             Panel::bottom("tl").resizable(true).default_size((hh * 0.38).max(250.0)).size_range(170.0..=hh - 220.0).frame(gap(Frame::new().fill(PANEL))).show_separator_line(false).show(ui, |ui| { let r = ui.max_rect(); ui.expand_to_include_rect(r); self.timeline(&mut ui.new_child(egui::UiBuilder::new().max_rect(r)), frame) });
             let ww = ui.available_width();
-            Panel::left("lib").resizable(true).default_size((ww * 0.29).clamp(330.0, 560.0)).size_range(290.0..=ww * 0.45).frame(gap(pf.inner_margin(Margin::ZERO))).show_separator_line(false).show(ui, |ui| { let r = ui.max_rect(); ui.expand_to_include_rect(r); self.library(&mut ui.new_child(egui::UiBuilder::new().max_rect(r)), frame) });
-            Panel::right("insp").resizable(true).default_size((ww * 0.24).clamp(290.0, 380.0)).size_range(270.0..=ww * 0.36).frame(gap(pf)).show_separator_line(false).show(ui, |ui| { let r = ui.max_rect(); ui.expand_to_include_rect(r); self.inspector(&mut ui.new_child(egui::UiBuilder::new().max_rect(r)), frame) });
+            // le lecteur garde toujours au moins 420 points
+            let lib = Panel::left("lib").resizable(true).default_size((ww * 0.29).clamp(330.0, 560.0)).size_range(290.0..=(ww * 0.45).min(ww - 710.0).max(290.0)).frame(gap(pf.inner_margin(Margin::ZERO))).show_separator_line(false).show(ui, |ui| { let r = ui.max_rect(); ui.expand_to_include_rect(r); self.library(&mut ui.new_child(egui::UiBuilder::new().max_rect(r)), frame) }).response.rect.width();
+            Panel::right("insp").resizable(true).default_size((ww * 0.24).clamp(290.0, 380.0)).size_range(270.0..=(ww * 0.36).min(ww - lib - 420.0).max(270.0)).frame(gap(pf)).show_separator_line(false).show(ui, |ui| { let r = ui.max_rect(); ui.expand_to_include_rect(r); self.inspector(&mut ui.new_child(egui::UiBuilder::new().max_rect(r)), frame) });
             CentralPanel::default().frame(gap(Frame::new().fill(PANEL))).show(ui, |ui| self.viewer(ui, frame));
         }
         self.dialogs(&ctx);

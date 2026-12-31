@@ -481,6 +481,7 @@ impl Gpu {
         }
         t.tex
     }
+    pub fn name(&self) -> String { unsafe { format!("{} · {}", self.gl.get_parameter_string(glow::RENDERER), self.gl.get_parameter_string(glow::VERSION)) } }
     pub fn read(&self, r: &Rt) -> Vec<u8> {
         let mut v = vec![0u8; (r.w * r.h * 4) as usize];
         unsafe {

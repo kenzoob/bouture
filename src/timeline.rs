@@ -467,7 +467,7 @@ impl App {
         }
         for (a, t, k) in it { if a.is_empty() { ui.separator(); continue; } if ui.add(Button::new(t).shortcut_text(k).fill(Color32::TRANSPARENT).min_size(vec2(242.0, 23.0))).clicked() { self.act(a); ui.close(); } }
         if ks.len() == 1 && ks[0] == Kind::Video || ks.len() == 1 && ks[0] == Kind::Image {
-            ui.menu_button("Remplacer par…", |ui| { let v: Vec<_> = self.ed.p.media.iter().filter(|m| m.kind != Kind::Audio).map(|m| (m.id, m.name.clone(), m.kind, m.dur)).collect(); for (id, n, k, d) in v { if ui.button(n).clicked() { self.ed.edit("", |c| { c.media = id; c.kind = k; c.inp = if k == Kind::Video { c.inp.min((d - c.src_len()).max(0.0)) } else { 0.0 }; }); if k == Kind::Video { let i = self.ed.sel[0]; if let Some(c) = self.ed.p.clip(i) { let l = c.src_len(); if l > d { let nd = c.dur * d / l; self.ed.set_dur(i, nd); } } } ui.close(); } } });
+            ui.menu_button("Remplacer par…", |ui| { let v: Vec<_> = self.ed.p.media.iter().filter(|m| m.kind != Kind::Audio).map(|m| (m.id, m.name.clone())).collect(); for (id, n) in v { if ui.button(n).clicked() { if let Some(i) = self.ed.sel.first().copied() { self.ed.replace(i, id); } ui.close(); } } });
         }
         if ks.iter().any(|k| *k == Kind::Fx) { ui.label(dim(effects::fx_label(self.ed.sel.first().and_then(|i| self.ed.p.clip(*i)).map_or("", |c| c.st("fx"))))); }
     }

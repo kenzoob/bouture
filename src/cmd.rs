@@ -17,22 +17,25 @@ fx ID nom [amt= spd= size=] | fx ID off | effect nom at= dur=   (calque)
 filter ID nom [amt=] | adjust at= dur= clé=val…
 trans nom ID|all|random [dur=]   entre ID et le suivant | trans off ID|all
 split ID|t=3.2 | cut A B     retire A→B partout et referme | passage ID   retire le sous-titre et sa vidéo | del ID
-move ID at= [track=] | trim ID [start= end=] | dur ID 4 | dup ID | piste N verrou=1 masque=1 muet=1
+move ID at= [track=] | trim ID [start= end=] | dur ID 4 | dup ID | piste N verrou=1 masque=1 muet=1 | replace ID mN
+suivre ID x,y   le texte ou sticker ID suit le détail situé à x,y (0 à 1) de la vidéo sous la tête
 curve ID montage|hero|bullet|…|off | anim ID in=nom out=nom loop=nom
 canvas 1080x1920 | bg #111|blur|CHEMIN | fps 30 | mark T [nom] | range A B|off
 captions [lang=fr words=5 style=1]   transcrit la voix (attend) | capstyle N
-srt CHEMIN | tts "texte" [at= voice= rate=] | wait   attend les travaux en cours
+srt CHEMIN | tts "texte" [at= voice= rate=] | wait   attend les travaux en cours | info   carte graphique, encodeur, vitesse
 do ACTION [ID]           toute action de l'éditeur (aide actions) : detourer, visage, recadrer (suit le sujet), silences, euh, voix_ia, stab2, sync…
 do multicam ID,ID… puis cam N [t=]   caméras calées par le son ; N visible à partir de t
 head T | play | stop | undo [n] | redo | save [CHEMIN] | open CHEMIN | resume (montage non enregistré perdu) | new
-export [path= res=1080 fps= codec=h264|hevc|prores|gif|mp3|wav range=A-B wait]
+export [path= res=1080 fps= codec=h264|hevc|prores|gif|mp3|wav range=A-B srt wait]   srt : sous-titres à côté
 still CHEMIN
 clic x,y [droit|double|ctrl|maj] | tire x,y x,y… | molette x,y n | touche ctrl+K | tape "…"   l'écran, en pixels de voir ecran"#;
 const ACTS: &str = "split split_all delete cut_left cut_right dup copy_attrs paste_attrs freeze reverse mirror flip rotate detach group ungroup compound uncompound toggle_off mute magnet link snap scenes silences beats auto_color match_color sync save_preset mark fit all copy paste graph key key_next key_prev keys_off path_smooth path_line detourer visage recadrer euh multicam";
 
 fn n(v: f64) -> String { let s = format!("{v:.2}"); if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s } }
 fn kc(k: Kind) -> &'static str { match k { Kind::Video => "vid", Kind::Image => "img", Kind::Audio => "son", Kind::Text => "txt", Kind::Fx => "fx", Kind::Filter => "filtre", Kind::Adjust => "réglage", Kind::Compound => "composé" } }
-fn line(c: &Clip) -> String {
+fn line(c: &Clip) -> String { line_of(c, false) }
+/// `full` montre aussi les réglages d'un sous-titre, tus dans la vue d'ensemble.
+fn line_of(c: &Clip, full: bool) -> String {
     let mut s = format!("{} {} {}-{}", c.id, kc(c.kind), n(c.start), n(c.end()));
     if c.has_media() && c.media > 0 { s += &format!(" m{}", c.media); if c.inp > 0.005 { s += &format!(" in={}", n(c.inp)); } }
     if c.curve.len() > 1 { s += &format!(" courbe(×{})", n(c.avg_speed())); } else if (c.speed - 1.0).abs() > 0.001 { s += &format!(" speed={}", n(c.speed)); }
@@ -40,7 +43,7 @@ fn line(c: &Clip) -> String {
     if c.group > 0 { s += &format!(" g{}", c.group); }
     if c.kind == Kind::Text { let t: String = crate::text::plain(c.st("text")).replace('\n', "⏎"); let u: String = t.chars().take(48).collect(); s += &format!(" \"{u}{}\"", if t.chars().count() > 48 { "…" } else { "" }); }
     let cap = c.st("cap") == "1";
-    if !cap { for (k, v) in &c.p { if param(k).is_none_or(|p| (p.def - v).abs() > 1e-4) && !c.k.contains_key(k) { s += &format!(" {k}={}", n(*v as f64)); } } for (k, v) in &c.s { if !matches!(k.as_str(), "text" | "words" | "cap") { let v: String = v.chars().take(40).collect(); s += &format!(" {k}={v}"); } } }
+    if full || !cap { for (k, v) in &c.p { if param(k).is_none_or(|p| (p.def - v).abs() > 1e-4) && !c.k.contains_key(k) { s += &format!(" {k}={}", n(*v as f64)); } } for (k, v) in &c.s { if !matches!(k.as_str(), "text" | "words" | "cap") { let v: String = v.chars().take(40).collect(); s += &format!(" {k}={v}"); } } }
     for (k, v) in &c.k { if !v.is_empty() { s += &format!(" {k}[{}]", if v.len() < 7 { v.iter().map(|k| format!("{}={}{}", n(k.t), n(k.v as f64), if k.e == Ease::InOut { String::new() } else { format!(":{}", k.e.id()) })).collect::<Vec<_>>().join(" ") } else { format!("{} clés", v.len()) }); } }
     for x in &c.fx { s += &format!(" fx:{}*{}", x.id, n(x.amt as f64)); }
     if let Some(t) = &c.trans { s += &format!(" →{}({})", t.id, n(t.dur)); }
@@ -186,7 +189,8 @@ fn run(a: &mut App, l: &str) -> Result<Out, String> {
             let v = ids(a, g.a(0)?)?;
             a.ed.begin("");
             if let Some(s) = g.f("speed")? { a.ed.set_speed(&v, s.clamp(0.1, 100.0), ""); }
-            let o: Vec<_> = g.o.iter().filter(|x| x.0 != "speed").cloned().collect();
+            if let Some(d) = g.f("dur")? { for i in &v { a.ed.set_dur(*i, d); } }
+            let o: Vec<_> = g.o.iter().filter(|x| x.0 != "speed" && x.0 != "dur").cloned().collect();
             for i in v { if let Some(c) = a.ed.p.clip_mut(i) { let lt = (head - c.start).clamp(0.0, c.dur); apply(c, &o, lt)?; } }
             ok(String::new())
         }
@@ -267,6 +271,13 @@ fn run(a: &mut App, l: &str) -> Result<Out, String> {
         "srt" => { let b = std::fs::read(g.a(0)?).map_err(|e| e.to_string())?; let v = edit::parse_srt(&String::from_utf8_lossy(&b)); let s = a.cap_opts.3; let k = a.ed.add_captions(v, s); ok(format!("{k} sous-titres")) }
         "tts" => { let v = a.voices.get_or_insert_with(crate::plat::voices).clone(); let q = g.s("voice").unwrap_or("").to_lowercase(); let voice = v.iter().find(|x| !q.is_empty() && x.to_lowercase().contains(&q)).or(v.iter().find(|x| x.contains("Hortense") || x.contains("Julie") || x.contains("Paul"))).or(v.first()).cloned().unwrap_or_default(); a.jobs.push(ops::tts(g.a(0)?, &voice, g.f("rate")?.unwrap_or(0.0) as i32, at.unwrap_or(head))); Ok(Out::Wait) }
         "wait" => Ok(Out::Wait),
+        "info" => {
+            let hd = a.ed.head; a.grab(hd, 1280, 720);
+            let t = std::time::Instant::now();
+            for _ in 0..4 { a.grab(hd, 1280, 720); }
+            let ms = t.elapsed().as_secs_f64() * 250.0;
+            Ok(Out::Ok(format!("Bouture {} {} · {} · encodeur {} · image 720p {:.0} ms · {}", env!("CARGO_PKG_VERSION"), std::env::consts::OS, a.gpu.name(), crate::plat::encoder(false).unwrap_or("processeur"), ms, if crate::media::cmd("ffmpeg").arg("-version").stdout(std::process::Stdio::null()).status().is_ok() { "ffmpeg présent" } else { "ffmpeg absent" })))
+        }
         "do" => {
             let k = g.a(0)?.to_string();
             if !ACTS.split(' ').any(|x| x == k) && !ops::VIDEO_OPS.iter().any(|o| o.0 == k) { return Err(format!("action « {k} » inconnue (aide actions)")); }
@@ -275,6 +286,13 @@ fn run(a: &mut App, l: &str) -> Result<Out, String> {
             if a.jobs.len() > j { Ok(Out::Wait) } else { ok(a.toast.as_ref().filter(|t| t.1 >= t0).map(|t| t.0.clone()).unwrap_or_default()) }
         }
         "cam" => { let n = num(g.a(0)?)? as u32; let t = g.f("t")?.or(at).unwrap_or(head); if a.cam(n, t) { ok(String::new()) } else { Err(format!("pas de caméra {n} à cet instant (do multicam d'abord)")) } }
+        "suivre" => {
+            let i = ids(a, g.a(0)?)?[0]; let (x, y) = g.a(1)?.split_once(',').ok_or("suivre ID x,y (0 à 1 dans l'image)")?;
+            if a.ed.p.clip(i).is_some_and(|c| c.kind == Kind::Video) { return Err("ID est le texte, l'autocollant ou l'image qui suit".into()); }
+            let src = a.ed.video_under().ok_or("pas de vidéo sous la tête de lecture")?;
+            a.track_at(src, i, eframe::egui::pos2(num(x)? as f32, num(y)? as f32)); Ok(Out::Wait)
+        }
+        "replace" => { let i = ids(a, g.a(0)?)?[0]; let k = num(g.a(1)?.trim_start_matches('m'))? as u32; if a.ed.replace(i, k) { ok(String::new()) } else { Err("replace ID mN (N : vidéo ou image importée)".into()) } }
         "piste" => {
             let i = num(g.a(0)?.trim_start_matches(['T', 't']))? as usize; if i >= a.ed.p.tracks.len() { return Err(format!("piste {i} introuvable")); }
             let v = [g.f("verrou")?, g.f("masque")?, g.f("muet")?]; if v.iter().all(|x| x.is_none()) { return Err("piste N verrou=1|0 masque=1|0 muet=1|0".into()); }
@@ -299,6 +317,7 @@ fn run(a: &mut App, l: &str) -> Result<Out, String> {
             if let Some(c) = g.s("codec") { s.codec = c.into(); s.ext = match c { "h264" | "hevc" => "mp4", "prores" => "mov", "aac" => "m4a", "gif" | "mp3" | "wav" | "flac" => c, _ => return Err("codec inconnu".into()) }.into(); }
             if let Some(r) = g.f("res")? { s.short = r as _; } if let Some(r) = g.f("fps")? { s.fps = r as _; } if let Some(r) = g.f("kbps")? { s.kbps = r as _; }
             if let Some((x, y)) = g.s("range").and_then(|r| r.split_once('-')) { s.range = Some((num(x)?, num(y)?)); }
+            s.srt = g.v.iter().any(|x| x == "srt");
             s.path = match g.s("path") { Some(p) => p.into(), None => ops::fresh("Exports", &a.ed.p.name, &s.ext) };
             let (p, snd) = (s.path.clone(), matches!(s.codec.as_str(), "mp3" | "wav" | "aac" | "flac"));
             let old = std::mem::replace(&mut a.set, s); a.start_export(); a.set = old;
@@ -314,7 +333,7 @@ fn busy(a: &App) -> bool { !a.jobs.is_empty() || a.importing > 0 }
 pub struct Batch { lines: Vec<String>, i: usize, out: Vec<String>, before: BTreeMap<u32, String>, depth: usize, dur: f64, wait: bool }
 pub fn handle(a: &mut App, mut rq: Request) {
     match rq.tool.as_str() {
-        "etat" => { let s = match rq.args["clip"].as_u64() { Some(i) => a.ed.p.clip(i as u32).map(|c| format!("{}{}", line(c), if c.kind == Kind::Text { format!("\ntexte : {}\n{}", c.st("text"), c.s.iter().filter(|x| x.0 != "text" && x.0 != "words").map(|x| format!("{}={} ", x.0, x.1)).collect::<String>()) } else { String::new() })).unwrap_or("clip introuvable".into()), None => state(a) }; rq.reply.send(s) }
+        "etat" => { let s = match rq.args["clip"].as_u64() { Some(i) => a.ed.p.clip(i as u32).map(|c| format!("{}{}", line_of(c, true), if c.kind == Kind::Text { format!("\ntexte : {}\n{}", c.st("text"), c.s.iter().filter(|x| x.0 != "text" && x.0 != "words").map(|x| format!("{}={} ", x.0, x.1)).collect::<String>()) } else { String::new() })).unwrap_or("clip introuvable".into()), None => state(a) }; rq.reply.send(s) }
         "aide" => { let s = help(a, rq.args["sujet"].as_str().unwrap_or(""), rq.args["cherche"].as_str().unwrap_or("")); rq.reply.send(s) }
         "voir" => {
             if rq.args["ecran"] == true {
@@ -346,7 +365,7 @@ pub fn handle(a: &mut App, mut rq: Request) {
                 match run(a, &l) {
                     Ok(Out::Ok(s)) => { if !s.is_empty() { b.out.push(s); } }
                     Ok(Out::Wait) => { b.wait = true; a.batch = Some(b); a.link.back(rq); a.ctx.request_repaint(); return; }
-                    Ok(Out::Hold) => { fin(a, &b); a.waiters.push((String::new(), rq.reply)); return; }
+                    Ok(Out::Hold) => { fin(a, &b); a.waiters.push((a.queue.len() + a.export.is_some() as usize, rq.reply)); return; }
                     Err(e) => b.out.push(format!("✗ ligne {} « {} » : {e}", b.i, l.chars().take(50).collect::<String>())),
                 }
             }

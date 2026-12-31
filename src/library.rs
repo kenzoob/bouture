@@ -54,14 +54,17 @@ impl App {
         let bar = Rect::from_min_size(full.min, vec2(full.width(), 50.0));
         let v = [(Tab::Media, ic::FOLDER, "Média"), (Tab::Audio, ic::MUSIC, "Audio"), (Tab::Text, ic::TYPE, "Texte"), (Tab::Stickers, ic::STICKER, "Stickers"), (Tab::Fx, ic::SPARKLES, "Effets"), (Tab::Trans, ic::BLEND, "Transition"), (Tab::Caps, ic::CAPTIONS, "Légendes"), (Tab::Filters, ic::PALETTE, "Filtres"), (Tab::Adjust, ic::SLIDERS_HORIZONTAL, "Réglages")];
         let w = bar.width() / v.len() as f32;
+        // même taille pour tous les noms ; trop étroit : les dessins seuls, le nom au survol
+        let wide = v.iter().map(|x| ui.painter().layout_no_wrap(x.2.into(), f(10.0), DIM).size().x).fold(1.0, f32::max);
+        let fs = (10.0 * (w - 3.0) / wide).min(10.0);
         for (i, (t, g, n)) in v.into_iter().enumerate() {
             let r = Rect::from_min_size(bar.min + vec2(i as f32 * w, 0.0), vec2(w, 50.0));
             let p = ui.interact(r, Id::new(("tab", i)), Sense::click()).on_hover_text(n);
             p.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, self.tab == t, n));
             if p.clicked() { self.tab = t; self.find.clear(); }
             let c = if self.tab == t { ACC } else if p.hovered() { TEXT } else { DIM };
-            ui.painter().text(r.center_top() + vec2(0.0, 18.0), Align2::CENTER_CENTER, g, icf(17.0), c);
-            ui.painter_at(r.shrink2(vec2(1.0, 0.0))).text(r.center_bottom() - vec2(0.0, 11.0), Align2::CENTER_CENTER, n, f(if w < 44.0 { 9.0 } else { 10.0 }), c);
+            ui.painter().text(r.center_top() + vec2(0.0, if fs < 8.4 { 25.0 } else { 18.0 }), Align2::CENTER_CENTER, g, icf(17.0), c);
+            if fs >= 8.4 { ui.painter().text(r.center_bottom() - vec2(0.0, 11.0), Align2::CENTER_CENTER, n, f(fs), c); }
         }
         ui.painter().hline(full.x_range(), bar.bottom(), Stroke::new(1.0, LINE));
         let body = Rect::from_min_max(pos2(full.left(), bar.bottom()), full.max).shrink(10.0);

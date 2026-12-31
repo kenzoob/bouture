@@ -150,17 +150,19 @@ impl App {
     }
     fn transport(&mut self, ui: &mut Ui, bar: Rect) {
         let (hd, du, fps) = (self.ed.head, self.ed.p.dur(), self.ed.p.fps);
+        let mut left = bar.left();
         ui.scope_builder(UiBuilder::new().max_rect(bar.shrink2(vec2(10.0, 4.0))), |ui| {
             ui.horizontal_centered(|ui| {
                 ui.label(RichText::new(tc(hd, fps)).color(ACC).monospace().size(12.0));
-                ui.label(RichText::new(format!("/ {}", tc(du, fps))).color(DIM).monospace().size(12.0));
+                if bar.width() > 500.0 { ui.label(RichText::new(format!("/ {}", tc(du, fps))).color(DIM).monospace().size(12.0)); }
+                left = ui.cursor().left();
                 if ui.cursor().left() + 50.0 > bar.center().x - 78.0 { return; }
                 let l = self.player.levels();
                 let (r, _) = ui.allocate_exact_size(vec2(44.0, 12.0), Sense::hover());
                 for i in 0..2 { let y = r.top() + 1.0 + i as f32 * 6.0; let b = Rect::from_min_size(pos2(r.left(), y), vec2(r.width(), 4.0)); ui.painter().rect_filled(b, 2.0, FIELD); let k = l[i].clamp(0.0, 1.0).sqrt(); if k > 0.01 { ui.painter().rect_filled(Rect::from_min_size(b.min, vec2(b.width() * k, 4.0)), 2.0, if k > 0.97 { RED } else { ACC }); } }
             });
         });
-        let c = bar.center();
+        let c = pos2(bar.center().x.max(left + 78.0), bar.center().y);
         for (dx, g, a, tip) in [(-62.0, ic::SKIP_BACK, "cut_prev", "Coupe précédente (↑)"), (-32.0, ic::STEP_BACK, "frame-", "Image précédente (←)"), (0.0, if self.player.playing() { ic::PAUSE } else { ic::PLAY }, "play", "Lire / pause (Espace)"), (32.0, ic::STEP_FORWARD, "frame+", "Image suivante (→)"), (62.0, ic::SKIP_FORWARD, "cut_next", "Coupe suivante (↓)")] {
             let r = Rect::from_center_size(c + vec2(dx, 0.0), vec2(28.0, 28.0));
             ui.scope_builder(UiBuilder::new().max_rect(r), |ui| if ibs(ui, g, tip, false, if dx == 0.0 { 20.0 } else { 14.0 }, r.size()).clicked() { self.act(a); });

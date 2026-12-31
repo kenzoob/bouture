@@ -95,10 +95,14 @@ pub fn dim(t: impl Into<String>) -> RichText { RichText::new(t).color(DIM).size(
 /// Onglets texte soulignés.
 pub fn tabs<T: PartialEq + Copy>(ui: &mut Ui, cur: &mut T, items: &[(T, &str)]) {
     ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing.x = 14.0;
+        // une seule ligne : on resserre les noms avant de passer dessous
+        let wide = |s: f32| items.iter().map(|i| WidgetText::from(semi(i.1, s)).into_galley(ui, Some(TextWrapMode::Extend), f32::INFINITY, FontSelection::Default).size().x).sum::<f32>();
+        let (room, gaps) = (ui.available_width() - 2.0, (items.len().max(2) - 1) as f32);
+        let (size, w) = if wide(12.5) + 7.0 * gaps <= room { (12.5, wide(12.5)) } else { (11.5, wide(11.5)) };
+        ui.spacing_mut().item_spacing.x = ((room - w) / gaps).clamp(6.0, 14.0);
         for (v, t) in items {
             let on = *cur == *v;
-            let r = ui.add(Label::new(semi(*t, 12.5).color(if on { TEXT } else { DIM })).sense(Sense::click()));
+            let r = ui.add(Label::new(semi(*t, size).color(if on { TEXT } else { DIM })).sense(Sense::click()));
             if on { ui.painter().hline(r.rect.x_range(), r.rect.bottom() + 3.0, Stroke::new(2.0, ACC)); }
             if r.clicked() { *cur = *v; }
         }

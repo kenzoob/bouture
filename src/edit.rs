@@ -211,6 +211,11 @@ impl Ed {
         let h = self.head;
         self.p.tracks.iter().filter(|t| !t.lock).flat_map(|t| &t.clips).filter(|c| h > c.start + 0.01 && h < c.end() - 0.01).map(|c| c.id).collect()
     }
+    /// Vidéo visible sous la tête de lecture, bords compris.
+    pub fn video_under(&self) -> Option<u32> {
+        let h = self.head;
+        self.p.tracks.iter().filter(|t| !t.hide).flat_map(|t| &t.clips).find(|c| c.kind == Kind::Video && !c.off && h >= c.start - 1e-6 && h < c.end()).map(|c| c.id)
+    }
     /// Cible d'une commande : la sélection, sinon le plan principal sous la tête.
     pub fn target(&self) -> Vec<u32> {
         if !self.sel.is_empty() { return self.sel.clone(); }
@@ -552,6 +557,16 @@ impl Ed {
     }
 
     // ---- sous-titres ----
+    /// Change la vidéo ou l'image d'un clip en gardant ses réglages. Une source trop courte raccourcit le clip.
+    pub fn replace(&mut self, i: u32, media: u32) -> bool {
+        let Some((k, d)) = self.p.media.iter().find(|m| m.id == media && m.kind != Kind::Audio).map(|m| (m.kind, m.dur)) else { return false };
+        self.begin("");
+        let Some(c) = self.p.clip_mut(i).filter(|c| matches!(c.kind, Kind::Video | Kind::Image)) else { return false };
+        c.media = media; c.kind = k; c.inp = if k == Kind::Video { c.inp.min((d - c.src_len()).max(0.0)) } else { 0.0 };
+        let (l, dur) = (c.src_len(), c.dur);
+        if k == Kind::Video && l > d + 1e-3 { self.set_dur(i, dur * d / l); }
+        true
+    }
     pub fn captions(&self) -> Vec<(u32, f64, f64, String)> {
         let mut v: Vec<_> = self.p.tracks.iter().flat_map(|t| &t.clips).filter(|c| c.kind == Kind::Text && !c.st("cap").is_empty()).map(|c| (c.id, c.start, c.end(), crate::text::plain(c.st("text")))).collect();
         v.sort_by(|a, b| a.1.total_cmp(&b.1));

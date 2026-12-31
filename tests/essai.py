@@ -39,6 +39,7 @@ def ok(name, cond, info=""):
     print("OK  " if cond else "NON ", name, info, flush=True)
     if not cond: bad.append(name)
 
+t0 = time.time()
 rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "essai", "version": "1"}})
 r = tool("faire", c="new force"); ok("ouverture", "ouvre pas" not in r and "pas ouvert" not in r, r[:200])
 print(tool("faire", c=f"media {P('a.mp4')} {P('b.mp4')}")); time.sleep(3)
@@ -46,11 +47,13 @@ print(tool("faire", c='add m2\nadd m3\ntrans Cube 4\ntext "Bonjour été" at=0.5
 print(tool("etat"))
 tool("voir", "vue.jpg", t=1.0, l=640); ok("rendu", os.path.getsize(P("vue.jpg")) > 4000)
 time.sleep(1); tool("voir", "ecran.png", ecran=True); ok("fenêtre", os.path.getsize(P("ecran.png")) > 20000)
+print(tool("faire", c="info"))
 print(tool("faire", c="play")); time.sleep(3); print(tool("faire", c="pause"))
-for f, opt, codec in [("h264.mp4", "res=720 codec=h264", "h264"), ("prores.mov", "res=720 codec=prores", "prores"), ("son.mp3", "codec=mp3", "mp3"), ("anim.gif", "res=360 codec=gif", "gif")]:
+R = 240 if sys.platform == "darwin" else 720  # le Mac de GitHub calcule l'image sans carte graphique
+for f, opt, codec in [("h264.mp4", f"res={R} codec=h264", "h264"), ("prores.mov", f"res={R} codec=prores", "prores"), ("son.mp3", "codec=mp3", "mp3"), ("anim.gif", f"res={R // 2} codec=gif", "gif")]:
     r = tool("faire", c=f"export path={P(f)} {opt} wait"); j = probe(P(f)) if os.path.exists(P(f)) else {}
     d = float(j.get("format", {}).get("duration", 0)); cs = [s.get("codec_name") for s in j.get("streams", [])]
-    ok("export " + f, codec in cs and abs(d - 7.5) < 1.2, f"{d:.2f} s {cs} {r[-160:]!r}")
+    print(f"{time.time() - t0:.0f} s", end=" "); ok("export " + f, codec in cs and abs(d - 7.5) < 1.2, f"{d:.2f} s {cs} {r[-160:]!r}")
 r = tool("faire", c=f"save {P('p.bouture')}\nnew force\nopen {P('p.bouture')}"); e = tool("etat"); ok("transition", "Cube" in e); ok("enregistrer puis rouvrir", "Bonjour été" in e, r[-120:])
 print("\n".join(l for l in e.splitlines()[:8]))
 print("NON : " + ", ".join(bad) if bad else "tout est bon"); p.kill()
